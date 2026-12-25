@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body {
+    font-family: 'Inter', 'Noto Sans Devanagari', 'Noto Sans Tamil', system-ui, -apple-system, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  /* Native modal dialog scroll containment per modern-web-guidance */
+  dialog:modal {
+    overscroll-behavior: contain;
+    margin: auto;
+    padding: 0;
+    border: none;
+    border-radius: 0.75rem;
+    box-shadow: 0 25px 50px -12px rgba(15, 29, 58, 0.25);
+    max-width: min(92vw, 34rem);
+    width: 100%;
+  }
+
+  dialog::backdrop {
+    background: rgba(9, 20, 40, 0.55);
+    backdrop-filter: blur(2px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+}
+
+/* Visually hidden live region for sortable table announcements */
+.sr-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Responsive container-query table wrapper */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.ops-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.ops-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.ops-table th:has(> button) {
+  padding: 0;
+}
+
+@container (width < 640px) {
+  .ops-table.stack-mobile,
+  .ops-table.stack-mobile thead,
+  .ops-table.stack-mobile tbody,
+  .ops-table.stack-mobile tr,
+  .ops-table.stack-mobile th,
+  .ops-table.stack-mobile td {
+    display: block;
+  }
+
+  .ops-table.stack-mobile thead {
+    display: none;
+  }
+
+  .ops-table.stack-mobile tr {
+    margin-block-end: 0.875rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.5rem;
+    background: #ffffff;
+    overflow: hidden;
+  }
+
+  .ops-table.stack-mobile td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .ops-table.stack-mobile td::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    font-size: 0.75rem;
+    color: #64748b;
+  }
+}
+
+/* WhatsApp-style subtle chat pattern */
+.chat-canvas {
+  background-color: #eef2f6;
+  background-image: radial-gradient(rgba(15, 29, 58, 0.05) 1px, transparent 1px);
+  background-size: 18px 18px;
+}

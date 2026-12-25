@@ -1,0 +1,513 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum DataSource {
+  LIVE_TMS
+  DEMO_SANDBOX
+  EVAL_API
+}
+
+enum RoleName {
+  ADMIN
+  OPS_MANAGER
+  AGENT_OPERATOR
+  VIEWER
+}
+
+enum LanguageCode {
+  EN
+  HI
+  HINGLISH
+  TA
+}
+
+enum NdrReason {
+  CUSTOMER_UNAVAILABLE
+  WRONG_ADDRESS
+  ORDER_NOT_PLACED
+  DELIVERY_REFUSED
+  SLOT_REQUESTED
+  CUSTOMER_UNREACHABLE
+  OTHER
+}
+
+enum ShipmentStatus {
+  NDR_OPEN
+  CONTACTING
+  PENDING_CONFIRMATION
+  REATTEMPT_SCHEDULED
+  ADDRESS_UPDATED
+  RTO_CONFIRMED
+  ESCALATED
+  CLOSED_NO_RESPONSE
+  OPTED_OUT
+}
+
+enum ConversationStatus {
+  OPEN
+  AWAITING_CUSTOMER
+  AWAITING_CONFIRMATION
+  HUMAN_TAKEOVER
+  ESCALATED
+  RESOLVED
+  CLOSED
+  OPTED_OUT
+}
+
+enum MessageSender {
+  CUSTOMER
+  AI_AGENT
+  HUMAN_OPERATOR
+  SYSTEM
+}
+
+enum RecoveryOutcome {
+  PENDING
+  REATTEMPT_SCHEDULED
+  ADDRESS_UPDATED
+  RTO_CONFIRMED
+  ESCALATED
+  NO_RESPONSE
+  OPTED_OUT
+  FAILED
+}
+
+enum RecoveryActionType {
+  SCHEDULE_REATTEMPT
+  UPDATE_ADDRESS
+  CONFIRM_RTO
+  OFFER_PREPAID
+  ESCALATE_HUMAN
+  SEND_REMINDER
+  RECORD_OPT_OUT
+}
+
+enum TmsOperationStatus {
+  PENDING
+  IN_PROGRESS
+  SUCCEEDED
+  FAILED
+  RECONCILE_REQUIRED
+  RECONCILED_SUCCESS
+  RECONCILED_NOT_APPLIED
+  SKIPPED_DUPLICATE
+}
+
+enum ReminderStatus {
+  SCHEDULED
+  SENT
+  CANCELLED_OPT_OUT
+  CANCELLED_RESOLVED
+  CANCELLED_POLICY
+  FAILED
+}
+
+enum EscalationStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  DISMISSED
+}
+
+enum EscalationPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// ============================================================================
+// IDENTITY & RBAC
+// ============================================================================
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  description String
+  permissions Json
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id               String            @id @default(cuid())
+  email            String            @unique
+  name             String
+  roleId           String
+  role             Role              @relation(fields: [roleId], references: [id])
+  isActive         Boolean           @default(true)
+  assignments      HumanAssignment[]
+  auditLogs        AuditLog[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([roleId])
+}
+
+// ============================================================================
+// BRANDS & POLICY CONFIGURATION
+// ============================================================================
+
+model Brand {
+  id            String              @id @default(cuid())
+  externalId    String?             @unique
+  name          String              @unique
+  slug          String              @unique
+  isActive      Boolean             @default(true)
+  configuration BrandConfiguration?
+  shipments     Shipment[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+}
+
+model BrandConfiguration {
+  id                    String         @id @default(cuid())
+  brandId               String         @unique
+  brand                 Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  allowedLanguages      LanguageCode[] @default([EN, HI, HINGLISH, TA])
+  communicationTone     String         @default("EMPATHETIC_PROFESSIONAL")
+  allowedActions        Json
+  maxReminders          Int            @default(1)
+  reminderDelayMinutes  Int            @default(180)
+  escalationThreshold   Int            @default(2)
+  allowPrepaidOffer     Boolean        @default(false)
+  tmsSupportsPrepaid    Boolean        @default(false)
+  rtoCostEstimateInr    Int            @default(175)
+  customGreetingNote    String?
+  updatedBy             String?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+}
+
+// ============================================================================
+// SHIPMENTS & NDR RECORDS
+// ============================================================================
+
+model Shipment {
+  id                 String                  @id @default(cuid())
+  externalShipmentId String?
+  awb                String                  @unique
+  brandId            String
+  brand              Brand                   @relation(fields: [brandId], references: [id])
+  dataSource         DataSource              @default(DEMO_SANDBOX)
+  customerNameMasked String
+  customerPhoneHash  String?
+  customerPhoneEnc   String?
+  orderAmountInr     Int                     @default(0)
+  paymentMode        String                  @default("COD")
+  attemptCount       Int                     @default(1)
+  ndrReason          NdrReason               @default(OTHER)
+  language           LanguageCode            @default(EN)
+  status             ShipmentStatus          @default(NDR_OPEN)
+  recoveryOutcome    RecoveryOutcome         @default(PENDING)
+  originalAddress    Json?
+  updatedAddress     Json?
+  serviceability     String                  @default("UNVERIFIED")
+  optedOut           Boolean                 @default(false)
+  optedOutAt         DateTime?
+  resolvedAt         DateTime?
+  lastTmsSyncAt      DateTime?
+  ndrRecords         NDRRecord[]
+  conversations      Conversation[]
+  recoveryActions    RecoveryAction[]
+  tmsOperations      TMSOperation[]
+  timelineEvents     ShipmentTimelineEvent[]
+  reminderJobs       ReminderJob[]
+  assignments        HumanAssignment[]
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  @@index([brandId])
+  @@index([dataSource, status])
+  @@index([ndrReason])
+  @@index([language])
+  @@index([recoveryOutcome])
+  @@index([updatedAt])
+}
+
+model NDRRecord {
+  id             String     @id @default(cuid())
+  externalNdrId  String?    @unique
+  shipmentId     String
+  shipment       Shipment   @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  dataSource     DataSource @default(DEMO_SANDBOX)
+  reason         NdrReason
+  rawReasonText  String?
+  attemptNumber  Int        @default(1)
+  failedAt       DateTime
+  courierRemark  String?
+  rawPayloadSafe Json?
+  createdAt      DateTime   @default(now())
+
+  @@index([shipmentId])
+  @@index([reason])
+  @@index([failedAt])
+}
+
+// ============================================================================
+// CONVERSATIONS, MESSAGES & AGENT DECISIONS
+// ============================================================================
+
+model Conversation {
+  id                 String                @id @default(cuid())
+  shipmentId         String
+  shipment           Shipment              @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  dataSource         DataSource            @default(DEMO_SANDBOX)
+  status             ConversationStatus    @default(OPEN)
+  language           LanguageCode          @default(EN)
+  humanTakeover      Boolean               @default(false)
+  takenOverBy        String?
+  optedOut           Boolean               @default(false)
+  pendingActionJson  Json?
+  extractedStateJson Json?
+  lastMessageAt      DateTime              @default(now())
+  closedAt           DateTime?
+  evalTmsApiKeyHash  String?
+  messages           ConversationMessage[]
+  decisions          AgentDecision[]
+  recoveryActions    RecoveryAction[]
+  reminderJobs       ReminderJob[]
+  assignments        HumanAssignment[]
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  @@index([shipmentId])
+  @@index([status])
+  @@index([dataSource])
+  @@index([lastMessageAt])
+}
+
+model ConversationMessage {
+  id              String        @id @default(cuid())
+  conversationId  String
+  conversation    Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender          MessageSender
+  text            String
+  maskedText      String
+  language        LanguageCode  @default(EN)
+  idempotencyKey  String?       @unique
+  metadataSafe    Json?
+  createdAt       DateTime      @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model AgentDecision {
+  id                 String       @id @default(cuid())
+  conversationId     String
+  conversation       Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  provider           String
+  model              String?
+  usedFallback       Boolean      @default(false)
+  detectedLanguage   LanguageCode
+  detectedIntent     String
+  classifiedReason   NdrReason
+  confidence         Float
+  extractedData      Json
+  missingFields      String[]
+  proposedAction     String?
+  validationPassed   Boolean      @default(true)
+  validationNotes    String[]
+  requiresConfirm    Boolean      @default(false)
+  customerConfirmed  Boolean      @default(false)
+  escalate           Boolean      @default(false)
+  escalationReason   String?
+  reasoningSummary   String
+  latencyMs          Int          @default(0)
+  createdAt          DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([provider])
+}
+
+// ============================================================================
+// RECOVERY ACTIONS, TMS OPERATIONS & RATE LIMITER
+// ============================================================================
+
+model RecoveryAction {
+  id                  String             @id @default(cuid())
+  shipmentId          String
+  shipment            Shipment           @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  conversationId      String?
+  conversation        Conversation?      @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  actionType          RecoveryActionType
+  payload             Json
+  customerConfirmed   Boolean            @default(false)
+  confirmedAt         DateTime?
+  operatorApproved    Boolean?
+  approvedBy          String?
+  status              String             @default("PROPOSED")
+  operationKey        String             @unique
+  tmsOperations       TMSOperation[]
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([shipmentId])
+  @@index([status])
+}
+
+model TMSOperation {
+  id                String             @id @default(cuid())
+  operationKey      String             @unique
+  externalRef       String?
+  shipmentId        String
+  shipment          Shipment           @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  recoveryActionId  String?
+  recoveryAction    RecoveryAction?    @relation(fields: [recoveryActionId], references: [id], onDelete: SetNull)
+  dataSource        DataSource         @default(DEMO_SANDBOX)
+  operationType     String
+  endpoint          String
+  method            String
+  requestPayload    Json?
+  responseStatus    Int?
+  responseSafe      Json?
+  status            TmsOperationStatus @default(PENDING)
+  attemptCount      Int                @default(0)
+  reconciledAt      DateTime?
+  errorMessageSafe  String?
+  durationMs        Int?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([shipmentId])
+  @@index([status])
+  @@index([dataSource, createdAt])
+}
+
+model TmsRateLimitBucket {
+  id           String   @id @default(cuid())
+  bucketKey    String
+  windowStart  DateTime
+  requestCount Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([bucketKey, windowStart])
+  @@index([bucketKey, windowStart])
+}
+
+// ============================================================================
+// TIMELINE, REMINDERS, ESCALATIONS & AUDIT
+// ============================================================================
+
+model ShipmentTimelineEvent {
+  id           String     @id @default(cuid())
+  shipmentId   String
+  shipment     Shipment   @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  eventType    String
+  actor        String
+  status       String
+  summary      String
+  metadataSafe Json?
+  createdAt    DateTime   @default(now())
+
+  @@index([shipmentId, createdAt])
+  @@index([eventType])
+}
+
+model ReminderJob {
+  id             String         @id @default(cuid())
+  shipmentId     String
+  shipment       Shipment       @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  attemptNumber  Int            @default(1)
+  scheduledFor   DateTime
+  status         ReminderStatus @default(SCHEDULED)
+  sentAt         DateTime?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([conversationId, attemptNumber])
+  @@index([status, scheduledFor])
+}
+
+model HumanAssignment {
+  id             String             @id @default(cuid())
+  shipmentId     String
+  shipment       Shipment           @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  conversationId String?
+  conversation   Conversation?      @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  assigneeId     String?
+  assignee       User?              @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  reason         String
+  priority       EscalationPriority @default(MEDIUM)
+  status         EscalationStatus   @default(OPEN)
+  resolutionNote String?
+  resolvedAt     DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([status, priority])
+  @@index([shipmentId])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorUserId  String?
+  actorUser    User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorLabel   String
+  actorRole    String
+  action       String
+  resourceType String
+  resourceId   String
+  metadataSafe Json?
+  ipHash       String?
+  createdAt    DateTime @default(now())
+
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// EVALUATION HARNESS
+// ============================================================================
+
+model EvaluationRun {
+  id              String             @id @default(cuid())
+  datasetLabel    String
+  provider        String
+  model           String?
+  totalCases      Int
+  passedCases     Int
+  failedCases     Int
+  metricsByMetric Json
+  startedAt       DateTime           @default(now())
+  completedAt     DateTime?
+  results         EvaluationResult[]
+}
+
+model EvaluationResult {
+  id                  String        @id @default(cuid())
+  runId               String
+  run                 EvaluationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  caseId              String
+  language            LanguageCode
+  ndrReasonExpected   NdrReason
+  ndrReasonPredicted  NdrReason
+  intentExpected      String
+  intentPredicted     String
+  passed              Boolean
+  checks              Json
+  failureReasons      String[]
+  sampleInputSafe     String
+  sampleOutputSafe    String
+  latencyMs           Int           @default(0)
+  createdAt           DateTime      @default(now())
+
+  @@index([runId, passed])
+  @@index([language])
+}
