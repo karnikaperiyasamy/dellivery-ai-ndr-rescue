@@ -25,8 +25,8 @@ flowchart LR
   end
 
   subgraph External["External Services"]
-    GROQ["Groq API (Configurable Model)"]
-    LIVE["Dellivery TMS HTTP API (Pending Reachability)"]
+    GROQ["Groq API (openai/gpt-oss-20b)"]
+    LIVE["Official Dellivery TMS v1 API (CloudFront)"]
     DB[("Neon PostgreSQL (Prisma Pooling)")]
   end
 
@@ -58,3 +58,8 @@ flowchart LR
    - **Idempotency & Lost-Response Reconciliation**: Every TMS write creates a `TMSOperation` row with a stable `operationKey` before making the HTTP call. On timeout or HTTP 5xx, the service queries `GET` shipment state to confirm whether the action already applied before attempting a retry.
 4. **Honest Data Source Separation**: Every shipment, conversation, and TMS operation carries a `DataSource` enum (`LIVE_TMS`, `DEMO_SANDBOX`, or `EVAL_API`).
 5. **Local Preview Store**: When `DATABASE_URL` is absent (offline dev/tests), `lib/store/index.ts` selects `MemorySandboxStore` and openly labels the backend `LOCAL_SANDBOX_STORE`. Production deployments with `DATABASE_URL` strictly use `PrismaDataStore` against Neon PostgreSQL.
+6. **Vercel Region & Serverless Pooling**: `vercel.json` targets **`sin1` (Singapore)** to sit adjacent to Neon `ap-southeast-1`, minimizing cold-start TCP latency and socket resets. `lib/store/prisma-store.ts` normalizes pooled URL parameters (`pgbouncer=true`, `sslmode=require`, `connection_limit`, timeouts) and wraps transient drops (`P1017` / `10054`) with idle-safe reconnects and `P2002` idempotent re-read recovery.
+7. **Known Trade-Offs**:
+   - Web-based WhatsApp-style chat eliminates paid WhatsApp Business API provisioning while demonstrating the full multi-turn agent workflow.
+   - Deterministic backend guardrails override AI outputs for safety (STOP opt-out, IST Sun/+3d rescheduling rule, PIN format check, confirmation gate) — e.g., when `day after tomorrow` falls on Sunday, rescheduling is intentionally blocked (`250/300` on `2026-12-25` IST, `100%` on all other safety/action categories).
+   - Shared DB rate limiting (`TmsRateLimitBucket`) adds one lightweight query per TMS call to guarantee the 30 req/min budget holds across concurrent serverless invocations.

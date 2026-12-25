@@ -2,6 +2,7 @@
   "buildCommand": "npx prisma generate && npm run build:ui",
   "outputDirectory": "dist",
   "framework": "vite",
+  "regions": ["sin1"],
   "functions": {
     "api/**/*.ts": {
       "maxDuration": 30,

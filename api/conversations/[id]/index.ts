@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateServerCache } from '../../../lib/cache.js';
 import { notFound } from '../../../lib/errors.js';
 import { allowMethods, getQueryString, handleApiError, readJsonBody, sendJson, type ApiRequest } from '../../../lib/http.js';
 import { requireRole } from '../../../lib/security.js';
@@ -124,6 +125,7 @@ export default async function handler(req: ApiRequest, res: import('node:http').
         metadataSafe: { note: body.note ?? null },
         ipHash: null,
       });
+      invalidateServerCache();
     }
 
     const [updatedConv, updatedShipment, messages, decisions, tmsOperations] = await Promise.all([

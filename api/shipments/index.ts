@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateServerCache } from '../../lib/cache.js';
 import { allowMethods, getQueryString, handleApiError, readJsonBody, sendJson, type ApiRequest } from '../../lib/http.js';
 import { maskCustomerName, requireRole } from '../../lib/security.js';
 import { getStore } from '../../lib/store/index.js';
@@ -54,6 +55,7 @@ export default async function handler(req: ApiRequest, res: import('node:http').
         metadataSafe: { awb: body.awb, dataSource: 'DEMO_SANDBOX' },
       });
 
+      invalidateServerCache();
       return sendJson(res, 201, shipment);
     }
 

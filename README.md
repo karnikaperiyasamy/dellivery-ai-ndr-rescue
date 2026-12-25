@@ -37,8 +37,15 @@ An enterprise, multilingual AI-powered NDR (Non-Delivery Report) Rescue Platform
 
 1. **Official Dellivery TMS v1 Sandbox** (`https://d2fx6o52qv8n2b.cloudfront.net`): **Reachable & Verified Live** (`Authorization: Bearer <key>`, `Idempotency-Key`, `Retry-After` on 429, pagination via `next_page`, `/v1/ndr`, `/v1/shipments/{awb}`, `/reattempt`, `/address`, `/payment-mode`, `/rto`, `/opt-out`, `/v1/pincodes/{pincode}`, `/v1/webhooks`, `/v1/sandbox/ndr`).
 2. **Official Pilot Dataset** (`dellivery_pack_v1.1.zip`): **Downloaded & Evaluated Locally** (`.data/official/extracted/`, excluded from Git via `.gitignore`) — 2,000 NDR events + 300 gold multilingual conversations (`sample_conversations.jsonl`).
-3. **Neon PostgreSQL**: **Migrated & Seeded** (19 tables, 19 foreign keys).
+   - Latest measured run (`2026-12-25` IST): **`250/300` (`83.3%`)** overall — **`100.0%`** on Address Update (`55/55`), Invalid PIN Rejection (`11/11`), RTO (`26/26`), Prepaid (`31/31`), STOP Opt-Out (`15/15`), Abuse (`20/20`), Off-Topic (`18/18`), No-Promise (`17/17`), and No-Reply Policy (`21/21`); **`96.3%`** Language Detection (`289/300`). The `50` reattempt failures occurred because `"day after tomorrow"` (`parso` / `परसों` / `நாளை மறுநாள்`) on Friday `2026-12-25` falls on **Sunday `2026-12-27`**, which the platform intentionally blocks per the Sunday rescheduling rule.
+3. **Neon PostgreSQL**: **Migrated & Seeded** (19 tables, 19 foreign keys; Vercel serverless region configured as `sin1` to colocate next to `ap-southeast-1`).
 4. **Groq API**: **Verified Live** using `openai/gpt-oss-20b` (with automatic fallback to `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, and deterministic engine).
+
+## AI Usage Disclosure
+
+- **Groq LLM (`openai/gpt-oss-20b`)** is used exclusively through backend serverless functions for multilingual customer intent understanding and natural reply generation across English, Hindi, Hinglish, and Tamil.
+- All customer text is PII-masked and scanned for prompt injections before reaching Groq.
+- Every proposed action is validated by strict Zod schemas and deterministic backend rules (`lib/ai/orchestrator.ts`) before any TMS write-back executes. Customer-facing confirmations are returned only after the TMS operation succeeds or reconciles.
 
 ## Quick Start
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateServerCache } from '../../lib/cache.js';
 import { allowMethods, handleApiError, readJsonBody, sendJson, type ApiRequest } from '../../lib/http.js';
 import { maskCustomerName, requireRole } from '../../lib/security.js';
 import { getStore } from '../../lib/store/index.js';
@@ -34,8 +35,14 @@ export default async function handler(req: ApiRequest, res: import('node:http').
     let fetchedCount = 0;
     let importedCount = 0;
     let hasMore = false;
+    const syncStartedAt = Date.now();
+    const MAX_SYNC_MS = 20_000;
 
     while (page !== null && pagesFetched < body.maxPages) {
+      if (pagesFetched > 0 && Date.now() - syncStartedAt > MAX_SYNC_MS) {
+        hasMore = true;
+        break;
+      }
       const rate = await acquireTmsRateLimit(store, `tms:${adapter.adapterKind}`);
       if (!rate.allowed) {
         hasMore = true;
@@ -70,6 +77,17 @@ export default async function handler(req: ApiRequest, res: import('node:http').
             language: mapLang(item.preferredLanguage),
             originalAddress: item.address ?? null,
           });
+          await store.addNdrRecord({
+            externalNdrId: item.ndrId ?? null,
+            shipmentId: shp.id,
+            dataSource: 'LIVE_TMS',
+            reason: item.ndrReason,
+            rawReasonText: item.rawReasonText ?? null,
+            attemptNumber: item.attemptCount,
+            failedAt: item.attemptedAt || new Date().toISOString(),
+            courierRemark: item.courierRemark ?? 'Synced from live Dellivery TMS',
+            rawPayloadSafe: { source: 'LIVE_TMS_SYNC', awb: item.awb, page },
+          });
           await store.addTimelineEvent({
             shipmentId: shp.id,
             eventType: 'TMS_SYNCED',
@@ -84,6 +102,10 @@ export default async function handler(req: ApiRequest, res: import('node:http').
 
       page = resPage.nextPage;
       hasMore = resPage.hasMore;
+    }
+
+    if (importedCount > 0) {
+      invalidateServerCache();
     }
 
     await store.addAuditLog({

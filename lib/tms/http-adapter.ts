@@ -221,6 +221,15 @@ export class LiveHttpTmsAdapter implements TmsClientAdapter {
 
   async checkPincode(pincode: string, apiKeyOverride?: string): Promise<TmsPincodeResult> {
     const clean = pincode.trim();
+    if (!/^[1-9]\d{5}$/.test(clean)) {
+      return {
+        pincode: clean,
+        valid: false,
+        serviceable: false,
+        source: 'LIVE_TMS',
+        note: 'Invalid Indian PIN code format (must be 6 digits and cannot start with 0).',
+      };
+    }
     const res = await this.fetchWithTimeout(`${this.baseUrl()}/v1/pincodes/${encodeURIComponent(clean)}`, {
       method: 'GET',
       headers: this.buildHeaders(apiKeyOverride),
@@ -381,15 +390,22 @@ export class LiveHttpTmsAdapter implements TmsClientAdapter {
       const durationMs = Date.now() - started;
       const msg = err instanceof Error ? err.message : String(err);
       const isTimeout = msg.toLowerCase().includes('abort') || msg.toLowerCase().includes('timeout');
-      safeLog('warn', 'tms_execute_network_error', { awb: req.awb, operationKey: req.operationKey, isTimeout });
+      const isUncertainNetwork =
+        isTimeout || /econnreset|socket hang up|fetch failed|epipe|terminated|connection reset/i.test(msg);
+      safeLog('warn', 'tms_execute_network_error', {
+        awb: req.awb,
+        operationKey: req.operationKey,
+        isTimeout,
+        uncertainOutcome: isUncertainNetwork,
+      });
       return {
         ok: false,
         statusCode: 0,
-        responseSafe: { error: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR' },
-        uncertainOutcome: isTimeout,
+        responseSafe: { error: isTimeout ? 'TIMEOUT' : isUncertainNetwork ? 'LOST_RESPONSE' : 'NETWORK_ERROR' },
+        uncertainOutcome: isUncertainNetwork,
         retryable: !isTimeout,
-        errorMessage: isTimeout
-          ? 'Request timed out — response lost; reconciliation required before retrying.'
+        errorMessage: isUncertainNetwork
+          ? 'Connection dropped or timed out — reconciling shipment state before retrying.'
           : `TMS network unreachable: ${msg}`,
         endpoint: spec.path,
         method: 'POST',

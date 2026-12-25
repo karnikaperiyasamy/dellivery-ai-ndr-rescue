@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateServerCache } from '../../lib/cache.js';
 import { allowMethods, handleApiError, readJsonBody, sendJson, type ApiRequest } from '../../lib/http.js';
 import { maskCustomerName } from '../../lib/security.js';
 import { getStore } from '../../lib/store/index.js';
@@ -41,6 +42,18 @@ export default async function handler(req: ApiRequest, res: import('node:http').
       });
     }
 
+    await store.addNdrRecord({
+      externalNdrId: null,
+      shipmentId: shipment.id,
+      dataSource: 'LIVE_TMS',
+      reason: mapRawNdrReason(payload.reason_code, payload.courier_remark),
+      rawReasonText: payload.reason_code ?? null,
+      attemptNumber: payload.attempt_no ?? 1,
+      failedAt: new Date().toISOString(),
+      courierRemark: payload.courier_remark ?? 'Webhook NDR event',
+      rawPayloadSafe: { source: 'TMS_WEBHOOK', event: payload.event ?? 'ndr.created', awb: payload.awb },
+    });
+
     await store.addTimelineEvent({
       shipmentId: shipment.id,
       eventType: 'TMS_WEBHOOK_RECEIVED',
@@ -49,6 +62,8 @@ export default async function handler(req: ApiRequest, res: import('node:http').
       summary: `Webhook ${payload.event || 'ndr.created'} received for ${payload.awb}.`,
       metadataSafe: { reason_code: payload.reason_code ?? null },
     });
+
+    invalidateServerCache();
 
     sendJson(res, 200, { received: true, awb: shipment.awb, shipmentId: shipment.id });
   } catch (err) {

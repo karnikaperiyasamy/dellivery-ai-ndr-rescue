@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateServerCache } from '../lib/cache.js';
 import { allowMethods, getQueryString, handleApiError, readJsonBody, sendJson, type ApiRequest } from '../lib/http.js';
 import { requireRole } from '../lib/security.js';
 import { getStore } from '../lib/store/index.js';
@@ -32,6 +33,7 @@ export default async function handler(req: ApiRequest, res: import('node:http').
         metadataSafe: { resolutionNote: body.resolutionNote ?? null },
         ipHash: null,
       });
+      invalidateServerCache();
       return sendJson(res, 200, updated);
     }
 
