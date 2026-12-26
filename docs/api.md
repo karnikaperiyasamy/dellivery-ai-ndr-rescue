@@ -1,6 +1,6 @@
 # API Reference — Dellivery AI
 
-All routes are deployed as Vercel serverless functions under `/api/*`. Responses are JSON with `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+All 23 routes are served through a single unified Vercel serverless router (`api/index.ts` dispatching handlers from `lib/handlers/` in the `sin1` region). Production base URL: `https://dellivery-ai-ndr-rescue-two.vercel.app`. Responses are JSON with `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ## Official Evaluation Endpoints (Gated by `ENABLE_EVAL_ENDPOINTS=true`)
 
@@ -64,13 +64,15 @@ Supports optional `Idempotency-Key` header for duplicate-message protection.
 | `PATCH` | `/api/conversations/{id}` | `TAKEOVER`, `RESUME_AI`, `ESCALATE`, `APPROVE_PENDING`, `REJECT_PENDING`, `CLOSE` |
 | `POST` | `/api/conversations/{id}/messages` | Submit `CUSTOMER` or `HUMAN_OPERATOR` message |
 | `GET` | `/api/agent-monitor` | Provider status, decision logs, latency, reminder jobs |
-| `GET` / `POST` | `/api/tms/status` | View TMS op logs; `POST` probes live TMS endpoint |
+| `GET` / `POST` | `/api/tms/status` | View TMS op logs & accurate failure/reconciled counts; `POST` probes live TMS endpoint |
+| `POST` | `/api/tms/sync` | Sync paginated live NDRs from Dellivery TMS into PostgreSQL |
 | `POST` | `/api/tms/reconcile` | Reconcile all `RECONCILE_REQUIRED` operations |
+| `POST` | `/api/webhooks/tms` | Receive Dellivery TMS `ndr.created` webhook events |
 | `GET` / `POST` | `/api/brands` | List or create D2C brands |
 | `PATCH` | `/api/brands/{id}` | Update brand policy (constrained by global safety) |
 | `GET` / `PATCH` | `/api/escalations` | View or resolve human intervention queue |
 | `GET` | `/api/evaluation` | Fetch evaluation runs & failure samples |
 | `POST` | `/api/evaluation/run` | Execute 300-case multilingual evaluation suite |
-| `POST` / `GET` | `/api/reminders/process` | Vercel Cron DB-backed reminder runner (`CRON_SECRET`) |
-| `GET` | `/api/settings` | Non-secret environment & integration status |
+| `POST` / `GET` | `/api/reminders/process` | Vercel Cron DB-backed reminder runner (`CRON_SECRET`, daily `0 4 * * *`) |
+| `GET` | `/api/settings?verify=true` | Non-secret environment status; `verify=true` runs live DB, Groq, and TMS probes |
 | `GET` | `/api/audit` | PII-safe audit log entries |

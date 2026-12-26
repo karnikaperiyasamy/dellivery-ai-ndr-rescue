@@ -16,8 +16,10 @@ npm run db:seed
 ```
 
 ## 3. Configure Vercel Project
-1. Push repository `dellivery-ai-ndr-rescue` to GitHub (ensure `.env` is ignored).
-2. Import the GitHub repository into **Vercel** (single project — Vite frontend + `api/` serverless functions + Cron configured in `vercel.json`).
+1. Repository `dellivery-ai-ndr-rescue` is hosted on GitHub (`.env`, `.env.local`, `.vercel`, `dist`, `node_modules`, and `.data` are excluded via `.gitignore`).
+2. Deploy as a single **Vercel** project (Vite frontend + unified `api/index.ts` serverless router dispatching `lib/handlers/*` + `sin1` region + daily Vercel Cron configured in `vercel.json`).
+   - Current live production URL: `https://dellivery-ai-ndr-rescue-two.vercel.app`
+   - Optional: install the [Vercel GitHub App](https://github.com/apps/vercel) for automatic deployments on push.
 3. Set Environment Variables in Vercel Project Settings:
    - `DATABASE_URL` (Neon pooled)
    - `DIRECT_URL` (Neon direct)
@@ -32,13 +34,13 @@ npm run db:seed
    - `TMS_UPDATE_ACTION_PATH=/v1/shipments/{awb}`
    - `ENABLE_EVAL_ENDPOINTS=true`
    - `CRON_SECRET` (random strong secret for `/api/reminders/process`)
-   - `OPS_AUTH_REQUIRED=true` (recommended for production)
-   - `OPS_API_TOKENS` (`<token>:ADMIN,<token2>:AGENT_OPERATOR`)
-   - `APP_BASE_URL=https://<your-vercel-domain>.vercel.app`
-4. Deploy and keep the live URL online through January 31.
+   - `OPS_AUTH_REQUIRED=false` (set to `true` + configure `OPS_API_TOKENS` when enforcing token auth on ops mutations)
+   - `APP_BASE_URL=https://dellivery-ai-ndr-rescue-two.vercel.app`
+4. Keep the live URL online through January 31.
 
 ## 4. Post-Deploy Verification
-- `GET https://<domain>/api/health` → confirm `database.ok === true` and `tms.liveConfigured === true`.
-- Open **TMS Integration** page and click **Test Live TMS Connection**.
+- `GET https://dellivery-ai-ndr-rescue-two.vercel.app/api/health` → confirm `database.ok === true` and `tms.liveConfigured === true`.
+- `GET https://dellivery-ai-ndr-rescue-two.vercel.app/api/settings?verify=true` → confirm Database, Groq AI, TMS, and Serviceability report `Connected`.
+- Open **TMS Integration** page to inspect operation logs and run live sync/probe.
 - Run `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` with a live AWB and sandbox API key.
-- Verify Vercel Cron executes `/api/reminders/process` every 15 minutes.
+- Verify Vercel Cron executes `/api/reminders/process` daily at `04:00 UTC` (`09:30 AM IST`, `0 4 * * *` — Vercel Hobby plan compatible; Pro plans can tighten to `*/15 * * * *`).

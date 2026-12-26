@@ -17,24 +17,24 @@
 ## Anticipated Judge Questions & Crisp Answers
 
 1. **Why this architecture (Vercel + Neon + Prisma)?**
-   Zero always-on server management, native serverless API routes under `/api/*`, pooled PostgreSQL for bursty traffic, and Vercel Cron for persistent reminders.
+   Zero always-on server management, a single unified serverless router (`api/index.ts` dispatching 23 routes from `lib/handlers/`) deployed in `sin1` next to Neon `ap-southeast-1`, pooled PostgreSQL for bursty traffic, and daily Vercel Cron (`0 4 * * *`) for persistent reminders.
 2. **Why Groq?**
    Sub-second inference latency enables natural conversational turns, while our provider-independent interface (`lib/ai/groq-provider.ts`) and deterministic fallback guarantee uptime even when Groq is unreachable.
 3. **How does the agent make decisions?**
-   PII-masked history → prompt injection check → Groq structured JSON (validated by Zod) → deterministic backend safety rules → explicit confirmation gate → idempotent TMS service.
+   PII-masked history → prompt injection check → Groq structured JSON (validated by Zod) → deterministic backend safety rules → strict two-turn confirmation gate (`pendingActionJson` required before execution) → idempotent TMS service.
 4. **How do you prevent hallucinated actions?**
-   The AI never has direct TMS or DB write access. Every executable action must pass deterministic validation (valid future date, 6-digit PIN format, brand policy, and `customerConfirmed=true`).
+   The AI never has direct TMS or DB write access. Every executable action must pass deterministic validation (valid non-Sunday IST date 0..3 days ahead, 6-digit Indian PIN format + TMS serviceability, brand policy, and two-turn `customerConfirmed=true`). Unicode-normalized guards block premature completion claims before TMS write-back succeeds.
 5. **How do you prevent duplicate TMS updates?**
    Each action generates a deterministic `operationKey` persisted in `TMSOperation` (`@unique`) before sending. Re-running skips any key already in `SUCCEEDED` or `RECONCILED_SUCCESS`.
 6. **What happens when a write succeeds but its response is lost?**
-   The op enters `RECONCILE_REQUIRED`. Before retrying, `TmsService.reconcileOperation()` performs a `GET` lookup to inspect `lastActionApplied` and marks it `RECONCILED_SUCCESS` instead of writing twice.
+   The op enters `RECONCILE_REQUIRED`. Before retrying, `TmsService.reconcileOperation()` performs a `GET /v1/shipments/{awb}` lookup to inspect live remote state and marks it `RECONCILED_SUCCESS` (or `RECONCILED_NOT_APPLIED` if not applied) instead of writing blindly twice.
 7. **How does Tamil support work?**
    Unicode script detection (`[\u0B80-\u0BFF]`) plus Tanglish keyword scoring, native Noto Sans Tamil typography in the UI, and polite, natural Tamil prompts/templates rather than literal machine translations.
 8. **How do you protect PII?**
    Names are masked (`R*** S****`), phones/emails/IDs are redacted via `maskPiiForLlm()` before any LLM call, and logs strip API keys/tokens automatically.
 9. **How does STOP work?**
-   Deterministic regex check runs even if the LLM misses it; sets `optedOut=true` on conversation and shipment, cancels all pending `ReminderJob` rows (`CANCELLED_OPT_OUT`), and blocks future outreach.
+   Deterministic regex check runs even if the LLM misses it; sets `optedOut=true` on conversation and shipment, calls `POST /v1/shipments/{awb}/opt-out`, cancels all pending `ReminderJob` rows (`CANCELLED_OPT_OUT`), and blocks future outreach.
 10. **How can this scale to 2,000 brands?**
-    Multi-tenant `Brand` + `BrandConfiguration` tables indexed by `brandId`, stateless Vercel functions, Neon connection pooling, and a DB-backed rate limiter safe across concurrent invocations.
+    Multi-tenant `Brand` + `BrandConfiguration` tables indexed by `brandId`, stateless Vercel functions in `sin1`, Neon connection pooling, and a DB-backed rate limiter safe across concurrent invocations.
 11. **What are the current limitations?**
-    The current deployment uses a web-based WhatsApp-style chat channel (no paid WhatsApp Business API dependency) and no PSTN voice calling. The evaluation benchmark runs deterministically against `dellivery_pack_v1.1` (`300/300` outcome pass, `96.3%` language detection on short ambiguous turns), while production turns use live Groq (`openai/gpt-oss-20b`) with deterministic guardrails and fallback.
+    The deployment (`https://dellivery-ai-ndr-rescue-two.vercel.app`) uses a web-based WhatsApp-style chat channel (no paid WhatsApp Business API or PSTN voice calling). The Hobby Vercel plan limits cron jobs to once daily (`0 4 * * *`). Official evaluation runs deterministically against `dellivery_pack_v1.1` (`300/300` policy pass including Sunday blocking, `96.3%` language detection on short ambiguous turns), while production turns use live Groq (`openai/gpt-oss-20b`) with deterministic guardrails and fallback. When the external AccioJob TMS sandbox throws transient HTTP `500` errors on writes, the platform honestly records `RECONCILED_NOT_APPLIED`, escalates to ops, and never falsely claims delivery was rescheduled.
