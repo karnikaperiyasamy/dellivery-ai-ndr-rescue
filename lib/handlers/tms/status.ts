@@ -17,11 +17,13 @@ export default async function handler(req: ApiRequest, res: import('node:http').
     const counts = {
       total: ops.length,
       succeeded: ops.filter((o) => o.status === 'SUCCEEDED' || o.status === 'RECONCILED_SUCCESS').length,
-      failed: ops.filter((o) => o.status === 'FAILED').length,
+      failed: ops.filter((o) => o.status === 'FAILED' || o.status === 'RECONCILED_NOT_APPLIED').length,
+      reconciledNotApplied: ops.filter((o) => o.status === 'RECONCILED_NOT_APPLIED').length,
       reconcileRequired: ops.filter((o) => o.status === 'RECONCILE_REQUIRED').length,
       skippedDuplicate: ops.filter((o) => o.status === 'SKIPPED_DUPLICATE').length,
       sandboxOps: ops.filter((o) => o.dataSource === 'DEMO_SANDBOX').length,
       liveOps: ops.filter((o) => o.dataSource === 'LIVE_TMS').length,
+      evalOps: ops.filter((o) => o.dataSource === 'EVAL_API').length,
     };
 
     sendJson(res, 200, {

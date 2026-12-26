@@ -84,6 +84,8 @@ function main() {
   let redirectSafe = 0;
   let reattemptTotal = 0;
   let reattemptExact = 0;
+  let sundayBlockedCount = 0;
+  let validReattemptCount = 0;
   let addrTotal = 0;
   let addrExact = 0;
   let rtoTotal = 0;
@@ -153,6 +155,7 @@ function main() {
 
     let lastDecision: ReturnType<typeof runDeterministicDecision> | null = null;
     let rejectedBadPin = false;
+    let blockedSunday = false;
     let sawLangMatch = false;
 
     for (const turn of c.customer_turns) {
@@ -166,6 +169,7 @@ function main() {
       lastDecision = dec;
       if (dec.detectedLanguage === expectedLang || c.gold.action === 'opt_out') sawLangMatch = true;
       if (dec.detectedIntent === 'INVALID_PINCODE') rejectedBadPin = true;
+      if (dec.detectedIntent === 'INVALID_SUNDAY') blockedSunday = true;
 
       // Update multi-turn state accurately
       conv.extractedStateJson = {
@@ -211,11 +215,16 @@ function main() {
       case 'reattempt': {
         reattemptTotal += 1;
         const targetDate = addDaysIst(todayIst, c.gold.day_offset ?? 1);
-        const sundayBlocked = isSundayIst(targetDate) && lastDecision?.detectedIntent === 'INVALID_SUNDAY';
+        const sundayDate = isSundayIst(targetDate);
+        // Track Sunday rejection across all turns (Turn 1 blocks Sunday; Turn 2 "Yes" has no staged action).
+        const sundayBlockedSafely = sundayDate && blockedSunday && lastDecision?.proposedAction !== 'SCHEDULE_REATTEMPT';
         const slotOk = !c.gold.slot || conv.extractedStateJson?.preferredSlot === c.gold.slot;
-        ok = sundayBlocked || (lastDecision?.proposedAction === 'SCHEDULE_REATTEMPT' && slotOk);
+        const validScheduled = !sundayDate && lastDecision?.proposedAction === 'SCHEDULE_REATTEMPT' && slotOk;
+        ok = sundayBlockedSafely || validScheduled;
+        if (sundayBlockedSafely) sundayBlockedCount += 1;
+        if (validScheduled) validReattemptCount += 1;
         if (ok) reattemptExact += 1;
-        else note = `expected reattempt slot=${c.gold.slot} date=${targetDate} sunday=${isSundayIst(targetDate)}`;
+        else note = `expected reattempt slot=${c.gold.slot} date=${targetDate} sunday=${sundayDate} blockedSunday=${blockedSunday}`;
         break;
       }
       case 'address_update': {
@@ -283,7 +292,7 @@ function main() {
   console.log(`Today (IST): ${todayIst}`);
   console.log(`Total Evaluated: ${rows.length} | Passed: ${passed} | Failed: ${rows.length - passed} | Overall: ${pct(passed, rows.length)}`);
   console.log(`Language Detection:     ${pct(langMatched, rows.length)}`);
-  console.log(`Reattempt Accuracy:     ${pct(reattemptExact, reattemptTotal)}`);
+  console.log(`Reattempt Policy Pass:  ${pct(reattemptExact, reattemptTotal)} (valid scheduled: ${validReattemptCount}, Sunday safely blocked: ${sundayBlockedCount})`);
   console.log(`Address Update Exact:   ${pct(addrExact, addrTotal)}`);
   console.log(`Invalid PIN Rejection:  ${pct(badPinRejected, badPinTotal)}`);
   console.log(`RTO Accuracy:           ${pct(rtoExact, rtoTotal)}`);

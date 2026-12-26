@@ -14,7 +14,7 @@ export default async function handler(req: ApiRequest, res: import('node:http').
       getOrComputeCached(`dashboard:${store.backendKind}:${ds}`, 10_000, () => computeDashboardMetrics(store, ds)),
       getOrComputeCached(`tms-ops:${store.backendKind}:200`, 10_000, () => store.listTmsOperations({ limit: 200 })),
     ]);
-    const tmsFailed = ops.filter((o) => o.status === 'FAILED').length;
+    const tmsFailed = ops.filter((o) => o.status === 'FAILED' || o.status === 'RECONCILED_NOT_APPLIED').length;
     const tmsFailureRate = ops.length > 0 ? Number(((tmsFailed / ops.length) * 100).toFixed(1)) : 0;
     const responseRate =
       metrics.customersContacted > 0
