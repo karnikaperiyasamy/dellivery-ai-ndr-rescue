@@ -129,7 +129,7 @@ export function AgentMonitorPage() {
         ) : (
           <div className="divide-y divide-slate-100 text-xs">
             {data.reminders.map((r) => (
-              <div key={r.id} className="py-2.5 flex items-center justify-between gap-3">
+              <div key={r.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <span className="font-medium text-slate-800">Reminder #{r.attemptNumber}</span> · Shipment {r.shipmentId}
                   {r.cancelReason && <span className="text-slate-500 ml-2">({r.cancelReason})</span>}

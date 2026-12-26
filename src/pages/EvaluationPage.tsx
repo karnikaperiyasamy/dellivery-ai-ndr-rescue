@@ -94,13 +94,31 @@ export function EvaluationPage() {
         </button>
       </div>
 
+      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-card">
+        <p className="text-xs font-semibold text-slate-900 mb-2">Official Evaluation Endpoints</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] break-all">
+            <span className="font-semibold text-emerald-700">POST</span> /api/eval/conversations
+          </div>
+          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] break-all">
+            <span className="font-semibold text-emerald-700">POST</span> /api/eval/conversations/&#123;id&#125;/messages
+          </div>
+        </div>
+      </div>
+
       {latest && (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard title="Evaluated" value={latest.totalCases} subtitle={formatDateTime(latest.startedAt)} icon={ClipboardCheck} tone="blue" />
             <MetricCard title="Passed" value={latest.passedCases} subtitle={`Overall: ${overallPct}%`} icon={ClipboardCheck} tone="green" />
             <MetricCard title="Failed" value={latest.failedCases} icon={AlertTriangle} tone={latest.failedCases > 0 ? 'red' : 'green'} />
-            <MetricCard title="Provider" value={latest.provider} subtitle="Real executed results only" icon={ClipboardCheck} tone="default" />
+            <MetricCard
+              title="Provider"
+              value={latest.provider === 'deterministic-fallback' ? 'Deterministic Engine' : latest.provider === 'groq' ? 'Groq Live' : latest.provider}
+              subtitle="Actual executed results"
+              icon={ClipboardCheck}
+              tone="default"
+            />
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 shadow-card p-5">

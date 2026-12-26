@@ -148,6 +148,10 @@ export function SettingsPage() {
             <StatusBadge value={data.security.accessControlEnforced ? 'SUCCESS' : 'ATTENTION'} label={data.security.accessControl} />
           </div>
           <div className="flex justify-between items-center p-2.5 rounded-lg bg-slate-50">
+            <span>Reminder Limit</span>
+            <StatusBadge value="SUCCESS" label="Max 1 / Conversation" />
+          </div>
+          <div className="flex justify-between items-center p-2.5 rounded-lg bg-slate-50">
             <span>Reminder Scheduler</span>
             <StatusBadge value={data.security.reminderSchedulerConfigured ? 'SUCCESS' : 'ATTENTION'} label={data.security.reminderSchedulerConfigured ? 'Protected' : 'Pending Setup'} />
           </div>
@@ -166,6 +170,7 @@ export function SettingsPage() {
       <div className="bg-white rounded-xl border border-slate-200 shadow-card overflow-hidden">
         <button
           type="button"
+          aria-expanded={showAdmin}
           onClick={() => setShowAdmin((v) => !v)}
           className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
@@ -174,12 +179,15 @@ export function SettingsPage() {
         </button>
         {showAdmin && (
           <div className="px-5 pb-4 pt-1 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
-            <div className="flex justify-between p-2 rounded bg-slate-50"><span>Tenant ID</span><strong>{data.tms.tenantDisplay}</strong></div>
-            <div className="flex justify-between p-2 rounded bg-slate-50"><span>TMS Host</span><strong>{data.tms.host}</strong></div>
-            <div className="flex justify-between p-2 rounded bg-slate-50"><span>Rate Limit Policy</span><strong>{data.tms.rateLimitPerMin} req/min</strong></div>
-            <div className="flex justify-between p-2 rounded bg-slate-50"><span>Max Write Retries</span><strong>{data.diagnostics.retryLimit}</strong></div>
-            <div className="flex justify-between p-2 rounded bg-slate-50"><span>Active AI Model</span><strong>{data.ai.modelDisplay}</strong></div>
-            <div className="flex justify-between p-2 rounded bg-slate-50"><span>DB Latency</span><strong>{data.database.latencyMs} ms</strong></div>
+            <div className="flex justify-between p-2 rounded bg-slate-50 gap-2"><span>Tenant ID</span><strong className="truncate">{data.tms.tenantDisplay}</strong></div>
+            <div className="flex justify-between p-2 rounded bg-slate-50 gap-2"><span>TMS Host</span><strong className="truncate">{data.tms.host}</strong></div>
+            <div className="flex justify-between p-2 rounded bg-slate-50 gap-2"><span>Rate Limit Policy</span><strong>{data.tms.rateLimitPerMin} req/min</strong></div>
+            <div className="flex justify-between p-2 rounded bg-slate-50 gap-2"><span>Max Write Retries</span><strong>{data.diagnostics.retryLimit}</strong></div>
+            <div className="flex justify-between p-2 rounded bg-slate-50 gap-2"><span>Active AI Model</span><strong className="truncate">{data.ai.modelDisplay}</strong></div>
+            <div className="flex justify-between p-2 rounded bg-slate-50 gap-2"><span>DB Latency</span><strong>{data.database.latencyMs} ms</strong></div>
+            {data.tms.latencyMs !== null && (
+              <div className="flex justify-between p-2 rounded bg-slate-50 gap-2"><span>TMS Latency</span><strong>{data.tms.latencyMs} ms</strong></div>
+            )}
           </div>
         )}
       </div>

@@ -53,7 +53,9 @@ export function BrandsPage() {
         body: JSON.stringify({ allowedLanguages: next }),
       });
       setSavedMsg(`Updated allowed languages for ${brand.name}.`);
-      load();
+      load(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to update languages for ${brand.name}`);
     } finally {
       setSavingId(null);
     }
@@ -68,7 +70,9 @@ export function BrandsPage() {
         body: JSON.stringify(patch),
       });
       setSavedMsg(`Saved policy for ${brand.name}.`);
-      load();
+      load(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to save policy for ${brand.name}`);
     } finally {
       setSavingId(null);
     }
@@ -132,7 +136,7 @@ export function BrandsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <label className="block">
                 <span className="text-slate-600 font-medium">Tone</span>
                 <select
@@ -159,7 +163,7 @@ export function BrandsPage() {
               </label>
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
               <span className="text-slate-600">
                 Prepaid Offer: <strong>{b.configuration.allowPrepaidOffer ? 'Brand Enabled' : 'Disabled'}</strong> · TMS Prepaid:{' '}
                 <strong className={b.configuration.tmsSupportsPrepaid ? 'text-emerald-700' : 'text-amber-700'}>

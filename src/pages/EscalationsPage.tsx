@@ -39,12 +39,15 @@ export function EscalationsPage() {
 
   const updateStatus = async (id: string, status: 'IN_PROGRESS' | 'RESOLVED' | 'DISMISSED') => {
     setBusyId(id);
+    setError(null);
     try {
       await apiFetch('/api/escalations', {
         method: 'PATCH',
         body: JSON.stringify({ id, status, resolutionNote: `Marked ${status} from Human Queue` }),
       });
-      load();
+      load(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update escalation status');
     } finally {
       setBusyId(null);
     }

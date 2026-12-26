@@ -21,10 +21,12 @@ interface TmsStatusData {
     total: number;
     succeeded: number;
     failed: number;
+    reconciledNotApplied?: number;
     reconcileRequired: number;
     skippedDuplicate: number;
     sandboxOps: number;
     liveOps: number;
+    evalOps?: number;
   };
   operations: Array<{
     id: string;
@@ -46,7 +48,7 @@ export function TmsMonitorPage() {
   const [probing, setProbing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback((skipCache = false) => {
@@ -66,7 +68,9 @@ export function TmsMonitorPage() {
     try {
       const res = await apiFetch<TmsStatusData>('/api/tms/status', { method: 'POST' });
       setData(res);
-      setNotice(res.probe?.notes || 'Probe completed.');
+      setNotice({ kind: res.probe?.reachable ? 'info' : 'error', text: res.probe?.notes || 'Probe completed.' });
+    } catch (err) {
+      setNotice({ kind: 'error', text: `Connection probe failed: ${err instanceof Error ? err.message : 'Unable to reach server'}` });
     } finally {
       setProbing(false);
     }
@@ -79,8 +83,13 @@ export function TmsMonitorPage() {
       const res = await apiFetch<{ checked: number; reconciled: number; stillPending: number }>('/api/tms/reconcile', {
         method: 'POST',
       });
-      setNotice(`Reconciliation checked ${res.checked} operation(s): ${res.reconciled} confirmed applied, ${res.stillPending} still pending.`);
-      load();
+      setNotice({
+        kind: 'info',
+        text: `Reconciliation checked ${res.checked} operation(s): ${res.reconciled} confirmed applied, ${res.stillPending} still pending.`,
+      });
+      load(true);
+    } catch (err) {
+      setNotice({ kind: 'error', text: `Reconciliation failed: ${err instanceof Error ? err.message : 'Unable to reach server'}` });
     } finally {
       setReconciling(false);
     }
@@ -95,10 +104,13 @@ export function TmsMonitorPage() {
         timeoutMs: 30_000,
         body: JSON.stringify({ status: 'open', maxPages: 2, perPage: 50 }),
       });
-      setNotice(`Synced ${res.pagesFetched} page(s) (${res.fetchedCount} fetched, ${res.importedCount} new NDR shipments imported).${res.hasMore ? ' More pages available.' : ''}`);
+      setNotice({
+        kind: 'info',
+        text: `Synced ${res.pagesFetched} page(s) (${res.fetchedCount} fetched, ${res.importedCount} new NDR shipments imported).${res.hasMore ? ' More pages available.' : ''}`,
+      });
       load(true);
     } catch (err) {
-      setNotice(`Live sync failed: ${err instanceof Error ? err.message : 'Check TMS_API_KEY in .env'}`);
+      setNotice({ kind: 'error', text: `Live sync failed: ${err instanceof Error ? err.message : 'Check TMS connection settings.'}` });
     } finally {
       setSyncing(false);
     }
@@ -116,9 +128,9 @@ export function TmsMonitorPage() {
             Official Dellivery TMS v1 API {data.config.tenantId ? `· Tenant ${data.config.tenantId}` : ''}
           </p>
           <p>{data.config.docsStatus}</p>
-          <p>
-            Target URL: <code className="bg-slate-200/70 px-1.5 py-0.5 rounded">{data.config.baseUrl}</code> · Rate Limit:{' '}
-            {data.config.rateLimitPerMin}/min (DB-backed shared bucket) · Max Retries: {data.config.maxRetries}
+          <p className="break-words">
+            Target URL: <code className="bg-slate-200/70 px-1.5 py-0.5 rounded break-all">{data.config.baseUrl}</code> · Rate Limit:{' '}
+            {data.config.rateLimitPerMin}/min · Max Retries: {data.config.maxRetries}
           </p>
         </div>
         <div className="flex gap-2 shrink-0 flex-wrap">
@@ -153,14 +165,35 @@ export function TmsMonitorPage() {
       </div>
 
       {notice && (
-        <div className="p-3 rounded-lg bg-sky-50 border border-sky-200 text-xs text-sky-900">{notice}</div>
+        <div
+          role={notice.kind === 'error' ? 'alert' : 'status'}
+          className={`p-3 rounded-lg border text-xs ${
+            notice.kind === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-sky-50 border-sky-200 text-sky-900'
+          }`}
+        >
+          {notice.text}
+        </div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard title="Total Ops" value={data.counts.total} subtitle={`${data.counts.liveOps} live · ${data.counts.sandboxOps} sandbox`} icon={PlugZap} tone="blue" />
+        <MetricCard
+          title="Total Ops"
+          value={data.counts.total}
+          subtitle={`${data.counts.liveOps} live · ${data.counts.evalOps ?? 0} eval · ${data.counts.sandboxOps} sandbox`}
+          icon={PlugZap}
+          tone="blue"
+        />
         <MetricCard title="Succeeded / Reconciled" value={data.counts.succeeded} icon={CheckCircle2} tone="green" />
         <MetricCard title="Reconcile Required" value={data.counts.reconcileRequired} icon={RefreshCw} tone="amber" />
-        <MetricCard title="Failed" value={data.counts.failed} subtitle={`${data.counts.skippedDuplicate} duplicates prevented`} icon={ShieldAlert} tone="red" />
+        <MetricCard
+          title="Failed / Not Applied"
+          value={data.counts.failed}
+          subtitle={`${data.counts.reconciledNotApplied ?? 0} reconciled not applied · ${data.counts.skippedDuplicate} dups skipped`}
+          icon={ShieldAlert}
+          tone={data.counts.failed > 0 ? 'red' : 'green'}
+        />
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-card overflow-hidden">
