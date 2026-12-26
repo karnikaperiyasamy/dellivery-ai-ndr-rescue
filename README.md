@@ -2,6 +2,9 @@
 
 > **Recover More Deliveries. Reduce Unnecessary Returns.**
 
+- **Live Production URL (Vercel `sin1`):** https://dellivery-ai-ndr-rescue-two.vercel.app
+- **GitHub Repository:** https://github.com/karnikaperiyasamy/dellivery-ai-ndr-rescue
+
 An enterprise, multilingual AI-powered NDR (Non-Delivery Report) Rescue Platform built for the **India AI Open Round 2** challenge. It contacts customers on failed COD deliveries via a WhatsApp-style chat interface in **English, Hindi, Hinglish, and Tamil**, validates customer decisions with deterministic backend guardrails, executes idempotent TMS write-backs with lost-response reconciliation, and gives operations teams full visibility across shipments, conversations, timelines, escalations, and evaluation metrics.
 
 ---
@@ -28,10 +31,10 @@ An enterprise, multilingual AI-powered NDR (Non-Delivery Report) Rescue Platform
 | Layer | Technology |
 |---|---|
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons, Recharts |
-| Backend | Node.js, TypeScript, Vercel Serverless Functions (`api/`), Zod |
+| Backend | Node.js, TypeScript, unified Vercel Serverless Router (`api/index.ts` dispatching 23 handlers from `lib/handlers/`), Zod |
 | Database | Neon PostgreSQL + Prisma ORM (with serverless pooling & SQL migrations) |
 | AI | Groq API (configurable `GROQ_MODEL`) + deterministic rule-based fallback |
-| Deployment | Single Vercel project (frontend + serverless backend + Vercel Cron) |
+| Deployment | Single Vercel project (`sin1` region, daily cron `0 4 * * *` compatible with Hobby plan) |
 
 ## Official External Resource Status (Verified Live)
 

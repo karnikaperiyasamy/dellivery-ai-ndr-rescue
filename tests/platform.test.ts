@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NdrAgentOrchestrator } from '../lib/ai/orchestrator.js';
 import { runEvaluationSuite } from '../lib/eval/runner.js';
+import { addDaysIst, findNextValidDateIst, getTodayIstDate } from '../lib/ist-date.js';
 import { detectLanguage } from '../lib/language.js';
 import { processDueReminders } from '../lib/reminders.js';
 import { detectPromptInjection, maskCustomerName, maskPiiForLlm } from '../lib/security.js';
@@ -31,9 +32,10 @@ async function setupEnv(ndrReason: any = 'CUSTOMER_UNAVAILABLE', language: any =
 test('1 & 2. Customer unavailable -> new delivery slot -> confirm -> TMS write-back', async () => {
   const { orchestrator, shipment, brand, adapter } = await setupEnv('CUSTOMER_UNAVAILABLE', 'EN');
   const start = await orchestrator.startConversation({ shipment, brand, dataSource: 'DEMO_SANDBOX' });
+  const validDate = findNextValidDateIst(addDaysIst(getTodayIstDate(), 1), getTodayIstDate());
   const t1 = await orchestrator.processCustomerMessage({
     conversationId: start.conversation.id,
-    text: 'Please deliver tomorrow afternoon between 2 PM and 5 PM.',
+    text: `Please deliver on ${validDate} afternoon between 2 PM and 5 PM.`,
   });
   assert.equal(t1.conversation.status, 'AWAITING_CONFIRMATION');
   assert.equal(t1.actionExecuted, false);
@@ -213,9 +215,10 @@ test('10, 11, 12, 13. Multilingual detection & handling (Tamil, Hindi, Hinglish,
   const { orchestrator, shipment, brand } = await setupEnv('CUSTOMER_UNAVAILABLE', 'TA');
   const start = await orchestrator.startConversation({ shipment, brand, dataSource: 'DEMO_SANDBOX', preferredLanguage: 'TA' });
   assert.match(start.initialMessage, /வணக்கம்/);
+  const validDate = findNextValidDateIst(addDaysIst(getTodayIstDate(), 1), getTodayIstDate());
   const t1 = await orchestrator.processCustomerMessage({
     conversationId: start.conversation.id,
-    text: 'நாளை காலை 10 மணிக்கு அனுப்புங்க',
+    text: `${validDate} காலை 10 மணிக்கு அனுப்புங்க`,
   });
   assert.equal(t1.conversation.language, 'TA');
   assert.match(t1.replyMessages[0].text, /உறுதிப்படுத்தவும்/);
@@ -224,9 +227,10 @@ test('10, 11, 12, 13. Multilingual detection & handling (Tamil, Hindi, Hinglish,
 test('14. Customer changes mind clears pending confirmation', async () => {
   const { orchestrator, shipment, brand } = await setupEnv('CUSTOMER_UNAVAILABLE', 'EN');
   const start = await orchestrator.startConversation({ shipment, brand, dataSource: 'DEMO_SANDBOX' });
+  const validDate = findNextValidDateIst(addDaysIst(getTodayIstDate(), 1), getTodayIstDate());
   await orchestrator.processCustomerMessage({
     conversationId: start.conversation.id,
-    text: 'Tomorrow morning',
+    text: `${validDate} morning`,
   });
   const t2 = await orchestrator.processCustomerMessage({
     conversationId: start.conversation.id,
@@ -294,15 +298,16 @@ test('16, 17, 18. TMS HTTP 500, HTTP 429, and lost-response reconciliation preve
 test('19. Duplicate incoming customer message handled idempotently', async () => {
   const { orchestrator, shipment, brand } = await setupEnv('CUSTOMER_UNAVAILABLE', 'EN');
   const start = await orchestrator.startConversation({ shipment, brand, dataSource: 'DEMO_SANDBOX' });
+  const validDate = findNextValidDateIst(addDaysIst(getTodayIstDate(), 1), getTodayIstDate());
   const first = await orchestrator.processCustomerMessage({
     conversationId: start.conversation.id,
-    text: 'Tomorrow evening',
+    text: `${validDate} evening`,
     idempotencyKey: 'msg-idem-001',
   });
   assert.equal(first.duplicateMessage, false);
   const second = await orchestrator.processCustomerMessage({
     conversationId: start.conversation.id,
-    text: 'Tomorrow evening',
+    text: `${validDate} evening`,
     idempotencyKey: 'msg-idem-001',
   });
   assert.equal(second.duplicateMessage, true);

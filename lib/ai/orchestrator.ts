@@ -383,25 +383,39 @@ export class NdrAgentOrchestrator {
       return `Please confirm: shall I go ahead to ${pendingSummary}? Reply YES to confirm or NO to change.`;
     };
 
-    if (isExecutableAction && !decision.customerConfirmed && !conv.pendingActionJson) {
+    // Enforce two-turn confirmation gate: NEVER allow an executable TMS action before a pendingActionJson
+    // was explicitly staged AND confirmed on a subsequent turn — even if the LLM erroneously sets customerConfirmed=true.
+    if (isExecutableAction && (!decision.customerConfirmed || !conv.pendingActionJson)) {
       validationPassed = false;
-      validationNotes.push('Blocked unconfirmed TMS write — explicit customer confirmation required.');
+      validationNotes.push(
+        !conv.pendingActionJson
+          ? 'Blocked single-turn TMS write — staged pending confirmation before executing.'
+          : 'Blocked unconfirmed TMS write — explicit customer confirmation required.'
+      );
       decision.proposedAction = 'REQUEST_CONFIRMATION';
       decision.requiresConfirmation = true;
+      decision.customerConfirmed = false;
       const pendingDesc =
-        decision.extractedData.preferredDate && decision.extractedData.preferredSlot
+        conv.pendingActionJson?.summary ||
+        (decision.extractedData.preferredDate && decision.extractedData.preferredSlot
           ? `schedule re-attempt on ${decision.extractedData.preferredDate} (${decision.extractedData.preferredSlot})`
           : decision.extractedData.address?.pincode
           ? `update delivery address to PIN ${decision.extractedData.address.pincode}`
-          : 'update your delivery instructions';
+          : decision.extractedData.wantsPrepaid
+          ? `switch shipment ${shipment.awb} to online prepaid`
+          : 'update your delivery instructions');
       decision.replyText = buildSafeConfirmationPrompt(decision.detectedLanguage, pendingDesc);
     }
 
     // Prevent LLM from falsely claiming a delivery action is already scheduled/confirmed before TMS write-back runs.
-    const prematureCompletionRe = /\b(will be reattempted|has been scheduled|is scheduled|reattempt scheduled|address (?:has been |is )?updated|order (?:has been |is )?cancelled|rto confirmed|we've scheduled|we have scheduled)\b/i;
+    // Normalize Unicode curly apostrophes/quotes and non-breaking/en/em dashes before checking.
+    const normalizedReplyForCheck = decision.replyText
+      .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
+      .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015]/g, '-');
+    const prematureCompletionRe = /\b(will be re-?attempted|has been scheduled|is (?:now )?scheduled|re-?attempt (?:is )?(?:scheduled|confirmed)|scheduled a re-?attempt|address (?:has been |is )?updated|order (?:has been |is )?cancelled|rto confirmed|(?:we|i)'ve scheduled|(?:we|i) have scheduled|(?:we|i)'ve updated|(?:we|i) have updated|already scheduled)\b/i;
     if (
       (!isExecutableAction || !decision.customerConfirmed || !conv.pendingActionJson) &&
-      prematureCompletionRe.test(decision.replyText)
+      prematureCompletionRe.test(normalizedReplyForCheck)
     ) {
       validationPassed = false;
       validationNotes.push('Blocked premature completion claim before TMS write-back succeeded.');

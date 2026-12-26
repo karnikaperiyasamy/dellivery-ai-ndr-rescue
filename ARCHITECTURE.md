@@ -2,7 +2,7 @@
 
 ## System Overview
 
-Dellivery AI is designed as a single Vercel project combining a React/Vite operations console, Vercel serverless API functions (`api/`), a provider-independent AI orchestrator (`lib/ai/`), an isolated TMS integration adapter (`lib/tms/`), and Neon PostgreSQL via Prisma ORM (`prisma/`).
+Dellivery AI is designed as a single Vercel project (`sin1` region) combining a React/Vite operations console, a unified Vercel serverless router (`api/index.ts` dispatching all 23 route handlers from `lib/handlers/` — Hobby-plan compatible at 1 serverless function with shared warm DB pools and TTL caches), a provider-independent AI orchestrator (`lib/ai/`), an isolated TMS integration adapter (`lib/tms/`), and Neon PostgreSQL via Prisma ORM (`prisma/`).
 
 ```mermaid
 flowchart LR
